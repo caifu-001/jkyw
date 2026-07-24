@@ -10,6 +10,7 @@ import WorkOrderList from '@/pages/WorkOrderList';
 import WorkOrderDetail from '@/pages/WorkOrderDetail';
 import UserList from '@/pages/UserList';
 import DepartmentPage from '@/pages/DepartmentPage';
+import ScannerPage from '@/pages/ScannerPage';
 import GisMap from '@/pages/GisMap';
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
@@ -24,6 +25,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={token ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/scan" element={<CameraScan />} />
+      <Route path="/scanner" element={<PrivateRoute><ScannerPage /></PrivateRoute>} />
       <Route path="/" element={<PrivateRoute><MainLayout /></PrivateRoute>}>
         <Route index element={<Dashboard />} />
         <Route path="cameras" element={<CameraList />} />

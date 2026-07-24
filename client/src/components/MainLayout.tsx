@@ -4,6 +4,7 @@ import {
   DashboardOutlined, VideoCameraOutlined, ToolOutlined,
   UserOutlined, ApartmentOutlined, EnvironmentOutlined,
   LogoutOutlined, KeyOutlined, BellOutlined, MenuOutlined,
+  ScanOutlined,
 } from '@ant-design/icons';
 import { useAuthStore } from '@/store/auth';
 import { roleMap } from '@/utils/constants';
@@ -17,6 +18,7 @@ const menuItems = [
   { key: '/cameras', icon: <VideoCameraOutlined />, label: '摄像头管理' },
   { key: '/work-orders', icon: <ToolOutlined />, label: '工单管理' },
   { key: '/gis', icon: <EnvironmentOutlined />, label: 'GIS地图' },
+  { key: '/scanner', icon: <ScanOutlined />, label: '扫码识别' },
   { key: '/departments', icon: <ApartmentOutlined />, label: '部门管理', roles: ['admin'] },
   { key: '/users', icon: <UserOutlined />, label: '用户管理', roles: ['admin'] },
 ];
