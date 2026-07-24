@@ -1,4 +1,4 @@
-import pool from '../config/database';
+import db from '../config/database';
 
 export interface Camera {
   id?: number;
@@ -28,7 +28,7 @@ export interface Camera {
 }
 
 const CameraModel = {
-  async list(params: {
+  list(params: {
     page?: number; pageSize?: number; status?: string; brand?: string;
     department_id?: number; keyword?: string; type?: string;
   }) {
@@ -49,105 +49,99 @@ const CameraModel = {
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const offset = (page - 1) * pageSize;
 
-    const [rows] = await pool.query(
+    const totalRow = db.prepare(`SELECT COUNT(*) as total FROM cameras c ${where}`).get(...values) as any;
+    const total = totalRow?.total || 0;
+
+    const rows = db.prepare(
       `SELECT c.*, d.name as department_name, u.real_name as manager_name
        FROM cameras c
        LEFT JOIN departments d ON c.department_id = d.id
        LEFT JOIN users u ON c.manager_id = u.id
-       ${where} ORDER BY c.updated_at DESC LIMIT ? OFFSET ?`,
-      [...values, pageSize, offset]
-    );
-
-    const [[{ total }]] = await pool.query(
-      `SELECT COUNT(*) as total FROM cameras c ${where}`,
-      values
-    ) as any;
+       ${where} ORDER BY c.updated_at DESC LIMIT ? OFFSET ?`
+    ).all(...values, pageSize, offset);
 
     return { list: rows, total, page, pageSize };
   },
 
-  async getById(id: number) {
-    const [rows] = await pool.query(
+  getById(id: number): any {
+    return db.prepare(
       `SELECT c.*, d.name as department_name, u.real_name as manager_name
        FROM cameras c
        LEFT JOIN departments d ON c.department_id = d.id
        LEFT JOIN users u ON c.manager_id = u.id
-       WHERE c.id = ?`, [id]
-    );
-    return (rows as any[])[0] || null;
+       WHERE c.id = ?`
+    ).get(id) || null;
   },
 
-  async getByCode(code: string) {
-    const [rows] = await pool.query('SELECT * FROM cameras WHERE code = ?', [code]);
-    return (rows as any[])[0] || null;
+  getByCode(code: string): any {
+    return db.prepare('SELECT * FROM cameras WHERE code = ?').get(code) || null;
   },
 
-  async create(data: Camera) {
-    const [result] = await pool.query(
+  create(data: Camera) {
+    const stmt = db.prepare(
       `INSERT INTO cameras (code, name, ip, mac, serial_no, brand, model, type, status,
         department_id, manager_id, location, longitude, latitude, install_date,
         warranty_start, warranty_end, resolution, stream_url, qr_code_url,
         platform_type, platform_id, remark)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [data.code, data.name, data.ip, data.mac, data.serial_no, data.brand, data.model,
-       data.type, data.status, data.department_id, data.manager_id, data.location,
-       data.longitude, data.latitude, data.install_date, data.warranty_start,
-       data.warranty_end, data.resolution, data.stream_url, data.qr_code_url,
-       data.platform_type, data.platform_id, data.remark]
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
-    return (result as any).insertId;
+    const info = stmt.run(
+      data.code, data.name, data.ip, data.mac, data.serial_no, data.brand, data.model,
+      data.type, data.status, data.department_id, data.manager_id, data.location,
+      data.longitude, data.latitude, data.install_date, data.warranty_start,
+      data.warranty_end, data.resolution, data.stream_url, data.qr_code_url,
+      data.platform_type, data.platform_id, data.remark
+    );
+    return Number(info.lastInsertRowid);
   },
 
-  async update(id: number, data: Partial<Camera>) {
+  update(id: number, data: Partial<Camera>) {
     const fields = Object.keys(data).filter(k => data[k as keyof Camera] !== undefined);
     if (fields.length === 0) return;
     const sets = fields.map(f => `${f} = ?`).join(', ');
     const values = fields.map(f => data[f as keyof Camera]);
-    await pool.query(`UPDATE cameras SET ${sets} WHERE id = ?`, [...values, id]);
+    db.prepare(`UPDATE cameras SET ${sets} WHERE id = ?`).run(...values, id);
   },
 
-  async delete(id: number) {
-    await pool.query('DELETE FROM cameras WHERE id = ?', [id]);
+  delete(id: number) {
+    db.prepare('DELETE FROM cameras WHERE id = ?').run(id);
   },
 
-  async batchImport(list: Camera[]) {
-    const conn = await pool.getConnection();
-    try {
-      await conn.beginTransaction();
+  batchImport(list: Camera[]) {
+    const insertStmt = db.prepare(
+      `INSERT INTO cameras (code, name, ip, mac, serial_no, brand, model, type, status,
+        department_id, manager_id, location, longitude, latitude, install_date,
+        warranty_start, warranty_end, resolution, stream_url, qr_code_url,
+        platform_type, platform_id, remark)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    const txn = db.transaction(() => {
       let inserted = 0, updated = 0;
       for (const item of list) {
-        const existing = (await conn.query('SELECT id FROM cameras WHERE code = ?', [item.code]) as any)[0][0];
+        const existing = db.prepare('SELECT id FROM cameras WHERE code = ?').get(item.code) as any;
         if (existing) {
-          await CameraModel.update(existing.id, item);
+          CameraModel.update(existing.id, item);
           updated++;
         } else {
-          await conn.query(
-            `INSERT INTO cameras (code, name, ip, mac, serial_no, brand, model, type, status,
-              department_id, manager_id, location, longitude, latitude, install_date,
-              warranty_start, warranty_end, resolution, stream_url, qr_code_url,
-              platform_type, platform_id, remark)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [item.code, item.name, item.ip, item.mac, item.serial_no, item.brand, item.model,
-             item.type, item.status, item.department_id, item.manager_id, item.location,
-             item.longitude, item.latitude, item.install_date, item.warranty_start,
-             item.warranty_end, item.resolution, item.stream_url, item.qr_code_url,
-             item.platform_type, item.platform_id, item.remark]
+          insertStmt.run(
+            item.code, item.name, item.ip, item.mac, item.serial_no, item.brand, item.model,
+            item.type, item.status, item.department_id, item.manager_id, item.location,
+            item.longitude, item.latitude, item.install_date, item.warranty_start,
+            item.warranty_end, item.resolution, item.stream_url, item.qr_code_url,
+            item.platform_type, item.platform_id, item.remark
           );
           inserted++;
         }
       }
-      await conn.commit();
       return { inserted, updated };
-    } catch (err) {
-      await conn.rollback();
-      throw err;
-    } finally {
-      conn.release();
-    }
+    });
+
+    return txn();
   },
 
-  async stats() {
-    const [rows] = await pool.query(`
+  stats() {
+    return db.prepare(`
       SELECT
         COUNT(*) as total,
         SUM(CASE WHEN status='normal' THEN 1 ELSE 0 END) as normal_count,
@@ -155,22 +149,20 @@ const CameraModel = {
         SUM(CASE WHEN status='offline' THEN 1 ELSE 0 END) as offline_count,
         SUM(CASE WHEN status='scrapped' THEN 1 ELSE 0 END) as scrapped_count
       FROM cameras
-    `);
-    return (rows as any[])[0];
+    `).get();
   },
 
-  async geoList(params: { swLng?: number; swLat?: number; neLng?: number; neLat?: number }) {
+  geoList(params: { swLng?: number; swLat?: number; neLng?: number; neLat?: number }) {
     let where = 'WHERE c.latitude IS NOT NULL AND c.longitude IS NOT NULL';
     const values: any[] = [];
     if (params.swLng && params.swLat && params.neLng && params.neLat) {
       where += ' AND c.latitude BETWEEN ? AND ? AND c.longitude BETWEEN ? AND ?';
       values.push(params.swLat, params.neLat, params.swLng, params.neLng);
     }
-    const [rows] = await pool.query(
+    return db.prepare(
       `SELECT c.id, c.code, c.name, c.status, c.longitude, c.latitude, c.location, c.brand, c.ip
-       FROM cameras c ${where} LIMIT 2000`, values
-    );
-    return rows;
+       FROM cameras c ${where} LIMIT 2000`
+    ).all(...values);
   },
 };
 

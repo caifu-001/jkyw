@@ -1,6 +1,6 @@
 import axios from 'axios';
 import crypto from 'crypto';
-import pool from '../config/database';
+import db from '../config/database';
 
 class DahuaService {
   private appKey: string;
@@ -15,7 +15,8 @@ class DahuaService {
     this.baseUrl = process.env.DAHUA_BASE_URL || 'https://open.dahuasecurity.com';
   }
 
-  // 大华OpenPlatform签名方式
+  get configured() { return !!(this.appKey && this.appSecret); }
+
   private generateSignature(params: Record<string, string>): string {
     const sortedKeys = Object.keys(params).sort();
     const str = sortedKeys.map(k => `${k}=${params[k]}`).join('&');
@@ -42,7 +43,6 @@ class DahuaService {
     }
   }
 
-  // 获取设备列表
   async getDeviceList(pageNo = 1, pageSize = 100) {
     const token = await this.getToken();
     const url = `${this.baseUrl}/api/device/list`;
@@ -53,138 +53,74 @@ class DahuaService {
     return res.data.data;
   }
 
-  // 获取设备详情
-  async getDeviceDetail(deviceId: string) {
-    const token = await this.getToken();
-    const url = `${this.baseUrl}/api/device/${deviceId}`;
-    const res = await axios.get(url, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    return res.data.data;
+  private mapDeviceType(type: string): string {
+    const typeMap: Record<string, string> = {
+      'IPC': 'bullet', 'SPEEDDOME': 'dome', 'PTZ': 'ptz',
+      'NVR': 'other', 'FISHEYE': 'fisheye', 'THERMAL': 'thermal',
+    };
+    return typeMap[type?.toUpperCase()] || 'bullet';
   }
 
-  // 获取设备RTSP流地址
-  async getDeviceStream(deviceId: string) {
-    const token = await this.getToken();
-    const url = `${this.baseUrl}/api/device/${deviceId}/streams`;
-    const res = await axios.get(url, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    return res.data.data;
-  }
-
-  // 获取设备在线状态
-  async getDeviceOnlineStatus(deviceIds: string[]) {
-    const token = await this.getToken();
-    const url = `${this.baseUrl}/api/device/onlineStatus`;
-    const res = await axios.post(url, { deviceIds }, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    return res.data.data;
-  }
-
-  // 同步全部设备
   async syncAllDevices(): Promise<{ total: number; success: number; fail: number }> {
+    if (!this.configured) {
+      console.log('大华平台未配置，跳过同步');
+      return { total: 0, success: 0, fail: 0 };
+    }
+
+    let totalAttempted = 0, successCount = 0, failCount = 0;
     try {
-      let totalAttempted = 0;
-      let successCount = 0;
-      let failCount = 0;
       const list = await this.getDeviceList(1, 500);
       const devices = list.list || [];
       totalAttempted = devices.length;
 
-      for (const device of devices) {
-        try {
-          const detail = await this.getDeviceDetail(device.deviceId);
-          let streamUrl = '';
-          try { const stream = await this.getDeviceStream(device.deviceId); streamUrl = stream?.rtspUrl || ''; }
-          catch { /* 流获取失败不影响同步 */ }
+      const txn = db.transaction(() => {
+        for (const device of devices) {
+          try {
+            const existing = db.prepare(
+              'SELECT id FROM cameras WHERE platform_type = ? AND platform_id = ?'
+            ).get('dahua', device.deviceId) as any;
 
-          const cameraData = {
-            code: `DH-${device.deviceId}`,
-            name: detail.name || device.name || '未命名',
-            ip: detail.ip || device.ip || '',
-            mac: detail.mac || '',
-            serial_no: detail.serialNo || '',
-            brand: 'Dahua',
-            model: detail.model || '',
-            type: this.mapDeviceType(detail.deviceType),
-            status: detail.onlineStatus === 1 ? 'normal' : 'offline',
-            department_id: null,
-            manager_id: null,
-            location: detail.position || '',
-            longitude: detail.longitude || null,
-            latitude: detail.latitude || null,
-            resolution: detail.resolution || '',
-            stream_url: streamUrl,
-            qr_code_url: '',
-            platform_type: 'dahua',
-            platform_id: device.deviceId,
-            install_date: null,
-            warranty_start: null,
-            warranty_end: null,
-            remark: `大华平台同步 - ${detail.description || ''}`,
-          };
+            const cameraData = {
+              code: `DH-${device.deviceId}`,
+              name: device.name || '未命名',
+              ip: device.ip || '',
+              serial_no: device.serialNo || '',
+              brand: 'Dahua',
+              model: device.model || '',
+              type: this.mapDeviceType(device.deviceType),
+              status: device.onlineStatus === 1 ? 'normal' : 'offline',
+              platform_type: 'dahua',
+              platform_id: device.deviceId,
+            };
 
-          const [existing] = await pool.query(
-            'SELECT id FROM cameras WHERE platform_type = ? AND platform_id = ?',
-            ['dahua', device.deviceId]
-          ) as any;
-
-          if (existing.length > 0) {
-            await pool.query(
-              `UPDATE cameras SET name=?, ip=?, mac=?, serial_no=?, model=?, type=?, status=?, 
-               location=?, longitude=?, latitude=?, resolution=?, stream_url=?, remark=?
-               WHERE id=?`,
-              [cameraData.name, cameraData.ip, cameraData.mac, cameraData.serial_no, cameraData.model,
-               cameraData.type, cameraData.status, cameraData.location, cameraData.longitude,
-               cameraData.latitude, cameraData.resolution, cameraData.stream_url, cameraData.remark,
-               existing[0].id]
-            );
-          } else {
-            await pool.query(
-              `INSERT INTO cameras (code, name, ip, mac, serial_no, brand, model, type, status,
-                department_id, manager_id, location, longitude, latitude, resolution, stream_url,
-                platform_type, platform_id, remark)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-              [cameraData.code, cameraData.name, cameraData.ip, cameraData.mac, cameraData.serial_no,
-               cameraData.brand, cameraData.model, cameraData.type, cameraData.status,
-               cameraData.department_id, cameraData.manager_id, cameraData.location,
-               cameraData.longitude, cameraData.latitude, cameraData.resolution, cameraData.stream_url,
-               cameraData.platform_type, cameraData.platform_id, cameraData.remark]
-            );
-          }
-          successCount++;
-        } catch (err) {
-          failCount++;
-          console.error(`同步大华设备 ${device.deviceId} 失败:`, err);
+            if (existing) {
+              db.prepare(`UPDATE cameras SET name=?, ip=?, status=?, model=?, type=? WHERE id=?`)
+                .run(cameraData.name, cameraData.ip, cameraData.status, cameraData.model, cameraData.type, existing.id);
+            } else {
+              db.prepare(
+                `INSERT INTO cameras (code, name, ip, serial_no, brand, model, type, status, platform_type, platform_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              ).run(cameraData.code, cameraData.name, cameraData.ip, cameraData.serial_no,
+                cameraData.brand, cameraData.model, cameraData.type, cameraData.status,
+                cameraData.platform_type, cameraData.platform_id);
+            }
+            successCount++;
+          } catch { failCount++; }
         }
-      }
+      });
+      txn();
 
-      await pool.query(
+      db.prepare(
         `INSERT INTO sync_logs (platform, action, total_count, success_count, fail_count, detail)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        ['dahua', 'import', totalAttempted, successCount, failCount,
-         `同步完成，成功${successCount}条，失败${failCount}条`]
-      );
+         VALUES (?, ?, ?, ?, ?, ?)`
+      ).run('dahua', 'import', totalAttempted, successCount, failCount,
+        `同步完成，成功${successCount}条，失败${failCount}条`);
 
       return { total: totalAttempted, success: successCount, fail: failCount };
     } catch (err) {
       console.error('大华设备同步失败:', err);
       throw err;
     }
-  }
-
-  private mapDeviceType(type: string): string {
-    const typeMap: Record<string, string> = {
-      'IPC': 'bullet',
-      'SPEEDDOME': 'dome',
-      'PTZ': 'ptz',
-      'NVR': 'other',
-      'FISHEYE': 'fisheye',
-      'THERMAL': 'thermal',
-    };
-    return typeMap[type?.toUpperCase()] || 'bullet';
   }
 }
 

@@ -1,4 +1,4 @@
-import pool from '../config/database';
+import db from '../config/database';
 import bcrypt from 'bcryptjs';
 
 export interface User {
@@ -15,21 +15,19 @@ export interface User {
 }
 
 const UserModel = {
-  async findByUsername(username: string) {
-    const [rows] = await pool.query('SELECT * FROM users WHERE username = ?', [username]);
-    return (rows as any[])[0] || null;
+  findByUsername(username: string): any {
+    return db.prepare('SELECT * FROM users WHERE username = ?').get(username) || null;
   },
 
-  async findById(id: number) {
-    const [rows] = await pool.query(
+  findById(id: number): any {
+    return db.prepare(
       `SELECT u.*, d.name as department_name
        FROM users u LEFT JOIN departments d ON u.department_id = d.id
-       WHERE u.id = ?`, [id]
-    );
-    return (rows as any[])[0] || null;
+       WHERE u.id = ?`
+    ).get(id) || null;
   },
 
-  async list(params: { role?: string; department_id?: number; keyword?: string; page?: number; pageSize?: number }) {
+  list(params: { role?: string; department_id?: number; keyword?: string; page?: number; pageSize?: number }) {
     const { role, department_id, keyword, page = 1, pageSize = 20 } = params;
     const conditions: string[] = [];
     const values: any[] = [];
@@ -42,25 +40,27 @@ const UserModel = {
     }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const offset = (page - 1) * pageSize;
-    const [rows] = await pool.query(
+
+    const totalRow = db.prepare(`SELECT COUNT(*) as total FROM users u ${where}`).get(...values) as any;
+    const total = totalRow?.total || 0;
+
+    const rows = db.prepare(
       `SELECT u.id, u.username, u.real_name, u.phone, u.email, u.role, u.avatar, u.status,
               d.name as department_name, u.created_at
        FROM users u LEFT JOIN departments d ON u.department_id = d.id
-       ${where} ORDER BY u.created_at DESC LIMIT ? OFFSET ?`,
-      [...values, pageSize, offset]
-    );
-    const [[{ total }]] = await pool.query(`SELECT COUNT(*) as total FROM users u ${where}`, values) as any;
+       ${where} ORDER BY u.created_at DESC LIMIT ? OFFSET ?`
+    ).all(...values, pageSize, offset);
+
     return { list: rows, total, page, pageSize };
   },
 
   async create(data: User) {
     const hashedPwd = await bcrypt.hash(data.password || '123456', 10);
-    await pool.query(
+    db.prepare(
       `INSERT INTO users (username, password, real_name, phone, email, role, department_id, avatar, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [data.username, hashedPwd, data.real_name, data.phone, data.email, data.role,
-       data.department_id, data.avatar || '', data.status ?? 1]
-    );
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(data.username, hashedPwd, data.real_name, data.phone, data.email, data.role,
+      data.department_id, data.avatar || '', data.status ?? 1);
   },
 
   async update(id: number, data: Partial<User>) {
@@ -77,24 +77,22 @@ const UserModel = {
       }
     }
     if (fields.length) {
-      await pool.query(`UPDATE users SET ${fields.join(', ')} WHERE id = ?`, [...values, id]);
+      db.prepare(`UPDATE users SET ${fields.join(', ')} WHERE id = ?`).run(...values, id);
     }
   },
 
-  async delete(id: number) {
-    await pool.query('DELETE FROM users WHERE id = ?', [id]);
+  delete(id: number) {
+    db.prepare('DELETE FROM users WHERE id = ?').run(id);
   },
 
-  async comparePassword(inputPwd: string, hashedPwd: string) {
+  comparePassword(inputPwd: string, hashedPwd: string) {
     return bcrypt.compare(inputPwd, hashedPwd);
   },
 
-  // 获取维修人员列表（工单派单用）
-  async getRepairers() {
-    const [rows] = await pool.query(
+  getRepairers() {
+    return db.prepare(
       `SELECT id, username, real_name, phone FROM users WHERE role = 'repair' AND status = 1`
-    );
-    return rows;
+    ).all();
   },
 };
 

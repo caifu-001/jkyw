@@ -1,17 +1,20 @@
-import mysql from 'mysql2/promise';
+import Database, { Database as DatabaseType } from 'better-sqlite3';
+import path from 'path';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
-const pool = mysql.createPool({
-  host: process.env.DB_HOST || 'localhost',
-  port: Number(process.env.DB_PORT) || 3306,
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD || '',
-  database: process.env.DB_NAME || 'jkyw',
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
-});
+const dbPath = process.env.DB_PATH || path.resolve(__dirname, '../../data/jkyw.db');
 
-export default pool;
+// 确保数据目录存在
+import fs from 'fs';
+const dir = path.dirname(dbPath);
+if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+
+const db: DatabaseType = new Database(dbPath);
+
+// 启用 WAL 模式提升并发性能
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+export default db;

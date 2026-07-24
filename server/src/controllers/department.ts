@@ -1,20 +1,15 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import pool from '../config/database';
+import db from '../config/database';
 
 export const departmentController = {
-  async list(req: AuthRequest, res: Response) {
-    const [rows] = await pool.query(
-      'SELECT * FROM departments ORDER BY parent_id, id'
-    );
+  list(req: AuthRequest, res: Response) {
+    const rows = db.prepare('SELECT * FROM departments ORDER BY parent_id, id').all();
     res.json({ code: 0, data: rows });
   },
 
-  async tree(req: AuthRequest, res: Response) {
-    const [rows] = await pool.query(
-      'SELECT * FROM departments ORDER BY parent_id, id'
-    );
-    const list = rows as any[];
+  tree(req: AuthRequest, res: Response) {
+    const list = db.prepare('SELECT * FROM departments ORDER BY parent_id, id').all() as any[];
     const map = new Map<number, any>();
     const roots: any[] = [];
     list.forEach(item => {
@@ -31,26 +26,24 @@ export const departmentController = {
     res.json({ code: 0, data: roots });
   },
 
-  async create(req: AuthRequest, res: Response) {
+  create(req: AuthRequest, res: Response) {
     const { name, parent_id, manager, phone } = req.body;
-    await pool.query(
-      'INSERT INTO departments (name, parent_id, manager, phone) VALUES (?, ?, ?, ?)',
-      [name, parent_id || null, manager || '', phone || '']
-    );
+    db.prepare(
+      'INSERT INTO departments (name, parent_id, manager, phone) VALUES (?, ?, ?, ?)'
+    ).run(name, parent_id || null, manager || '', phone || '');
     res.json({ code: 0, message: '创建成功' });
   },
 
-  async update(req: AuthRequest, res: Response) {
+  update(req: AuthRequest, res: Response) {
     const { name, parent_id, manager, phone } = req.body;
-    await pool.query(
-      'UPDATE departments SET name=?, parent_id=?, manager=?, phone=? WHERE id=?',
-      [name, parent_id || null, manager || '', phone || '', req.params.id]
-    );
+    db.prepare(
+      'UPDATE departments SET name=?, parent_id=?, manager=?, phone=?, updated_at=datetime(\'now\',\'localtime\') WHERE id=?'
+    ).run(name, parent_id || null, manager || '', phone || '', req.params.id);
     res.json({ code: 0, message: '更新成功' });
   },
 
-  async remove(req: AuthRequest, res: Response) {
-    await pool.query('DELETE FROM departments WHERE id=?', [req.params.id]);
+  remove(req: AuthRequest, res: Response) {
+    db.prepare('DELETE FROM departments WHERE id=?').run(req.params.id);
     res.json({ code: 0, message: '删除成功' });
   },
 };
