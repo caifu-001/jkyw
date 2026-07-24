@@ -86,8 +86,8 @@ export default function WorkOrderDetail() {
           ]} />
       </Card>
 
-      <Row gutter={16}>
-        <Col span={14}>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} lg={14}>
           <Card title="故障信息" style={{ marginBottom: 16 }}>
             <Descriptions bordered column={2} size="small">
               <Descriptions.Item label="工单号">{order.order_no}</Descriptions.Item>
@@ -120,7 +120,7 @@ export default function WorkOrderDetail() {
           )}
         </Col>
 
-        <Col span={10}>
+        <Col xs={24} lg={10}>
           <Card title="操作">
             <Space direction="vertical" style={{ width: '100%' }} size={12}>
               {isAdmin && order.status === 'pending' && (

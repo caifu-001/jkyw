@@ -89,11 +89,11 @@ export default function UserList() {
         <Button type="primary" icon={<PlusOutlined />} onClick={() => handleEdit()}>新增用户</Button>
       </div>
       <Table rowKey="id" columns={columns} dataSource={data} loading={loading}
-        scroll={{ x: 1200 }}
+        scroll={{ x: 1000 }}
         pagination={{ current: page, total, onChange: setPage, showTotal: t => `共 ${t} 条` }} />
 
       <Modal title={editingUser ? '编辑用户' : '新增用户'} open={modalVisible}
-        onOk={handleSave} onCancel={() => setModalVisible(false)} width={520}>
+        onOk={handleSave} onCancel={() => setModalVisible(false)} width={520} destroyOnClose>
         <Form form={form} layout="vertical">
           <Form.Item name="username" label="用户名" rules={[{ required: true }]}>
             <Input disabled={!!editingUser} />

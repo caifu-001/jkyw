@@ -22,19 +22,19 @@ export default function CameraDetail() {
   return (
     <div className="page-container">
       <div className="page-header">
-        <Space>
+        <Space wrap size={8}>
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/cameras')}>返回</Button>
-          <h2>{camera.name}</h2>
+          <h2 style={{ fontSize: 'clamp(16px, 2.5vw, 20px)' }}>{camera.name}</h2>
           <Tag color={cameraStatusMap[camera.status]?.color}>{cameraStatusMap[camera.status]?.text}</Tag>
         </Space>
-        <Space>
+        <Space wrap size={8}>
           <Button icon={<QrcodeOutlined />} onClick={() => cameraApi.generateQrCode(camera.id)}>生成二维码</Button>
           <Button type="primary" onClick={() => navigate(`/work-orders?camera_id=${camera.id}`)}>查看工单</Button>
         </Space>
       </div>
 
       <Card title="基本信息" style={{ marginBottom: 16 }}>
-        <Descriptions bordered column={3} size="small">
+        <Descriptions bordered column={{ xs: 1, sm: 2, md: 3 }} size="small">
           <Descriptions.Item label="编号">{camera.code}</Descriptions.Item>
           <Descriptions.Item label="名称">{camera.name}</Descriptions.Item>
           <Descriptions.Item label="IP地址">{camera.ip || '-'}</Descriptions.Item>
@@ -52,7 +52,7 @@ export default function CameraDetail() {
       </Card>
 
       <Card title="归属信息" style={{ marginBottom: 16 }}>
-        <Descriptions bordered column={3} size="small">
+        <Descriptions bordered column={{ xs: 1, sm: 2, md: 3 }} size="small">
           <Descriptions.Item label="所属部门">{camera.department_name || '-'}</Descriptions.Item>
           <Descriptions.Item label="管理人员">{camera.manager_name || '-'}</Descriptions.Item>
           <Descriptions.Item label="安装位置">{camera.location || '-'}</Descriptions.Item>

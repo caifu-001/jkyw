@@ -30,7 +30,7 @@ export default function WorkOrderList() {
 
   // 派单弹窗
   const [assignModal, setAssignModal] = useState(false);
-  const [assignOrderId, setAssignOrderId] = useState<number>(0);
+  const [assigningId, setAssigningId] = useState<number>(0);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -60,21 +60,9 @@ export default function WorkOrderList() {
     fetchData();
   };
 
-  const handleAssign = () => {
-    Modal.confirm({
-      title: '选择维修人员',
-      content: (
-        <Select style={{ width: '100%' }} placeholder="选择维修人员"
-          onChange={v => setAssignOrderId(v)}>
-          {repairers.map((r: any) => (
-            <Select.Option key={r.id} value={r.id}>{r.real_name} ({r.phone})</Select.Option>
-          ))}
-        </Select>
-      ),
-      onOk: async () => {
-        // actual assign logic
-      },
-    });
+  const handleAssignClick = (id: number) => {
+    setAssigningId(id);
+    setAssignModal(true);
   };
 
   const columns: ColumnsType<WorkOrder> = [
@@ -96,9 +84,7 @@ export default function WorkOrderList() {
           <Button type="link" size="small" icon={<EyeOutlined />}
             onClick={() => navigate(`/work-orders/${record.id}`)}>详情</Button>
           {isAdmin && record.status === 'pending' && (
-            <Popconfirm title="确定派单？" onConfirm={() => handleAssign()}>
-              <Button type="link" size="small">派单</Button>
-            </Popconfirm>
+            <Button type="link" size="small" onClick={() => handleAssignClick(record.id)}>派单</Button>
           )}
         </Space>
       ),
@@ -109,7 +95,7 @@ export default function WorkOrderList() {
     <div className="page-container">
       <div className="page-header">
         <h2>🔧 工单管理</h2>
-        <Space>
+        <Space wrap size={8}>
           <Select placeholder="状态" allowClear style={{ width: 120 }}
             value={statusFilter} onChange={v => { setStatusFilter(v || ''); setPage(1); }}
             options={Object.entries(orderStatusMap).map(([k, v]) => ({ value: k, label: v.text }))} />
@@ -122,7 +108,20 @@ export default function WorkOrderList() {
         pagination={{ current: page, pageSize, total, onChange: (p, ps) => { setPage(p); setPageSize(ps); }, showTotal: t => `共 ${t} 条` }}
         onRow={r => ({ onDoubleClick: () => navigate(`/work-orders/${r.id}`) })} />
 
-      <Modal title="故障上报" open={modalVisible} onOk={handleCreate} onCancel={() => setModalVisible(false)} width={500}>
+      <Modal title="选择维修人员" open={assignModal} onCancel={() => setAssignModal(false)} footer={null} width={300}>
+        <Space direction="vertical" style={{ width: '100%' }} size={8}>
+          {repairers.map((r: any) => (
+            <Button key={r.id} block onClick={async () => {
+              await workOrderApi.assign(assigningId, r.id);
+              message.success('派单成功');
+              setAssignModal(false);
+              fetchData();
+            }}>{r.real_name} - {r.phone}</Button>
+          ))}
+        </Space>
+      </Modal>
+
+      <Modal title="故障上报" open={modalVisible} onOk={handleCreate} onCancel={() => setModalVisible(false)} width={500} destroyOnClose>
         <Form form={form} layout="vertical">
           {!params.get('camera_id') && (
             <Form.Item name="camera_id" label="摄像头ID" rules={[{ required: true }]}><Input /></Form.Item>

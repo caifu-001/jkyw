@@ -32,8 +32,9 @@ export default function CameraScan() {
   }
 
   return (
-    <div style={{ maxWidth: 600, margin: '40px auto', padding: '0 16px' }}>
-      <Card title="📷 摄像头信息" extra={<Tag color={cameraStatusMap[camera.status]?.color}>{cameraStatusMap[camera.status]?.text}</Tag>}>
+    <div style={{ maxWidth: 600, margin: '24px auto', padding: '0 12px' }}>
+      <Card title="📷 摄像头信息" extra={<Tag color={cameraStatusMap[camera.status]?.color}>{cameraStatusMap[camera.status]?.text}</Tag>}
+        styles={{ body: { padding: '12px' } }}>
         <Descriptions bordered column={1} size="small">
           <Descriptions.Item label="编号">{camera.code}</Descriptions.Item>
           <Descriptions.Item label="名称">{camera.name}</Descriptions.Item>

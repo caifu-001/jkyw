@@ -80,7 +80,7 @@ export default function DepartmentPage() {
       <Table rowKey="id" columns={columns} dataSource={list} loading={loading} pagination={false} />
 
       <Modal title={editing ? '编辑部门' : '新增部门'} open={modalVisible}
-        onOk={handleSave} onCancel={() => setModalVisible(false)}>
+        onOk={handleSave} onCancel={() => setModalVisible(false)} destroyOnClose>
         <Form form={form} layout="vertical">
           <Form.Item name="name" label="部门名称" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="parent_id" label="上级部门">
