@@ -171,15 +171,15 @@ export default function CameraList() {
         </Space>
       </div>
 
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col><Select placeholder="状态" allowClear style={{ width: 120 }}
+      <Row gutter={[12, 8]} style={{ marginBottom: 16 }}>
+        <Col xs={12} sm={6} md="auto"><Select placeholder="状态" allowClear style={{ width: '100%' }}
           onChange={v => { setFilters({ ...filters, status: v }); setPage(1); }}
           options={Object.entries(cameraStatusMap).map(([k, v]) => ({ value: k, label: v.text }))} /></Col>
-        <Col><Select placeholder="品牌" allowClear style={{ width: 120 }}
+        <Col xs={12} sm={6} md="auto"><Select placeholder="品牌" allowClear style={{ width: '100%' }}
           onChange={v => { setFilters({ ...filters, brand: v }); setPage(1); }}
           options={['Hikvision','Dahua','Uniview','other'].map(b => ({ value: b, label: b }))} /></Col>
-        <Col>{isAdmin && <Button icon={<SyncOutlined />} onClick={() => handleSync('hikvision')}>同步海康</Button>}</Col>
-        <Col>{isAdmin && <Button icon={<SyncOutlined />} onClick={() => handleSync('dahua')}>同步大华</Button>}</Col>
+        {isAdmin && <Col><Button icon={<SyncOutlined />} onClick={() => handleSync('hikvision')}>同步海康</Button></Col>}
+        {isAdmin && <Col><Button icon={<SyncOutlined />} onClick={() => handleSync('dahua')}>同步大华</Button></Col>}
       </Row>
 
       <Table
@@ -196,25 +196,25 @@ export default function CameraList() {
       <Modal title={editingCamera ? '编辑摄像头' : '新增摄像头'} open={modalVisible}
         onOk={handleSave} onCancel={() => setModalVisible(false)} width={700} destroyOnClose>
         <Form form={form} layout="vertical">
-          <Row gutter={16}>
-            <Col span={12}><Form.Item name="code" label="编号" rules={[{ required: true }]}><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="name" label="名称" rules={[{ required: true }]}><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="ip" label="IP"><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="mac" label="MAC"><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="serial_no" label="序列号"><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="brand" label="品牌"><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="model" label="型号"><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="type" label="类型">
+          <Row gutter={[12, 0]}>
+            <Col xs={24} sm={12}><Form.Item name="code" label="编号" rules={[{ required: true }]}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="name" label="名称" rules={[{ required: true }]}><Input /></Form.Item></Col>
+            <Col xs={12} sm={8}><Form.Item name="ip" label="IP"><Input /></Form.Item></Col>
+            <Col xs={12} sm={8}><Form.Item name="mac" label="MAC"><Input /></Form.Item></Col>
+            <Col xs={12} sm={8}><Form.Item name="serial_no" label="序列号"><Input /></Form.Item></Col>
+            <Col xs={12} sm={8}><Form.Item name="brand" label="品牌"><Input /></Form.Item></Col>
+            <Col xs={12} sm={8}><Form.Item name="model" label="型号"><Input /></Form.Item></Col>
+            <Col xs={12} sm={8}><Form.Item name="type" label="类型">
               <Select options={Object.entries(cameraTypeMap).map(([k,v]) => ({value:k,label:v}))} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="status" label="状态">
+            <Col xs={12} sm={8}><Form.Item name="status" label="状态">
               <Select options={Object.entries(cameraStatusMap).map(([k,v]) => ({value:k,label:v.text}))} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="resolution" label="分辨率"><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="stream_url" label="流地址"><Input /></Form.Item></Col>
-            <Col span={24}><Form.Item name="location" label="安装位置"><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="install_date" label="安装日期"><Input placeholder="YYYY-MM-DD" /></Form.Item></Col>
-            <Col span={12}><Form.Item name="warranty_start" label="维保开始"><Input placeholder="YYYY-MM-DD" /></Form.Item></Col>
-            <Col span={12}><Form.Item name="warranty_end" label="维保结束"><Input placeholder="YYYY-MM-DD" /></Form.Item></Col>
-            <Col span={24}><Form.Item name="remark" label="备注"><Input.TextArea rows={2} /></Form.Item></Col>
+            <Col xs={12} sm={8}><Form.Item name="resolution" label="分辨率"><Input /></Form.Item></Col>
+            <Col xs={24} sm={8}><Form.Item name="stream_url" label="流地址"><Input /></Form.Item></Col>
+            <Col xs={24}><Form.Item name="location" label="安装位置"><Input /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="install_date" label="安装日期"><Input placeholder="YYYY-MM-DD" /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="warranty_start" label="维保开始"><Input placeholder="YYYY-MM-DD" /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="warranty_end" label="维保结束"><Input placeholder="YYYY-MM-DD" /></Form.Item></Col>
+            <Col xs={24}><Form.Item name="remark" label="备注"><Input.TextArea rows={2} /></Form.Item></Col>
           </Row>
         </Form>
       </Modal>

@@ -89,13 +89,13 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col span={12}>
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col xs={24} lg={12}>
           <Card title="摄像头状态分布">
             <ReactECharts option={statusDistOption} style={{ height: 280 }} />
           </Card>
         </Col>
-        <Col span={12}>
+        <Col xs={24} lg={12}>
           <Card title="品牌分布（示例数据）">
             <ReactECharts option={brandOption} style={{ height: 280 }} />
           </Card>
