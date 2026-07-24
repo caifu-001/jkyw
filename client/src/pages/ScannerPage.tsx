@@ -1,67 +1,93 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Card, Button, Result, Space, Typography, Divider, message } from 'antd';
-import { ScanOutlined, CameraOutlined, ArrowLeftOutlined } from '@ant-design/icons';
+import { ScanOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 
 const { Text } = Typography;
 
 export default function ScannerPage() {
   const navigate = useNavigate();
+  const [error, setError] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [scanning, setScanning] = useState(false);
-  const [lastResult, setLastResult] = useState<string | null>(null);
-  const [cameraError, setCameraError] = useState(false);
-  const [libLoading, setLibLoading] = useState(false);
   const scannerRef = useRef<any>(null);
+  const mountRef = useRef<HTMLDivElement>(null);
 
-  // 动态加载 html5-qrcode（避免静态 import 触发浏览器 API 导致白屏）
-  const loadScanner = async () => {
-    if (scannerRef.current) return scannerRef.current;
-    const { Html5Qrcode } = await import('html5-qrcode');
-    scannerRef.current = new Html5Qrcode('qr-reader');
-    return scannerRef.current;
-  };
+  useEffect(() => {
+    return () => {
+      if (scannerRef.current) {
+        scannerRef.current.clear().catch(() => {});
+      }
+    };
+  }, []);
 
   const startScan = async () => {
-    setCameraError(false);
-    setLastResult(null);
-    setLibLoading(true);
+    setError(false);
+    setErrorMsg('');
 
     try {
-      const scanner = await loadScanner();
-      setLibLoading(false);
-      setScanning(true);
+      const { Html5QrcodeScanner } = await import('html5-qrcode');
 
-      await scanner.start(
-        { facingMode: 'environment' },
+      if (scannerRef.current) {
+        await scannerRef.current.clear();
+      }
+
+      const scanner = new Html5QrcodeScanner(
+        'qr-reader',
         {
           fps: 10,
           qrbox: { width: 250, height: 250 },
-          aspectRatio: 1,
+          rememberLastUsedCamera: false,
+          supportedScanTypes: [],
         },
+        /* verbose= */ false
+      );
+
+      scannerRef.current = scanner;
+      setScanning(true);
+
+      scanner.render(
         (decodedText: string) => {
-          setLastResult(decodedText);
-          stopScan();
+          // 扫描成功回调
           const urlMatch = decodedText.match(/\/scan\?code=([\w-]+)/i);
           if (urlMatch) {
-            message.success(`识别到摄像头: ${urlMatch[1]}`, 2);
-            setTimeout(() => navigate(`/scan?code=${urlMatch[1]}`), 500);
+            message.success(`识别到摄像头: ${urlMatch[1]}`);
+            scanner.clear();
+            setScanning(false);
+            setTimeout(() => navigate(`/scan?code=${urlMatch[1]}`), 300);
           } else {
-            message.warning('非有效摄像头二维码，请重试', 2);
+            message.warning('非有效摄像头二维码，请重试');
           }
         },
-        () => {} // 扫描帧失败不处理
+        (errMsg: string) => {
+          // 扫描错误回调 - 静默处理（正常扫码过程中的帧解析失败）
+          if (errMsg?.includes('NotFound')) return; // 没扫到码，正常
+          console.warn('[QR Scan]', errMsg);
+        }
       );
-    } catch (err) {
-      setLibLoading(false);
-      setCameraError(true);
+    } catch (err: any) {
+      console.error('[QR Scan Error]', err);
       setScanning(false);
+
+      // 分类错误信息
+      const msg = err?.message || err?.toString() || '';
+      if (msg.includes('NotAllowed') || msg.includes('Permission')) {
+        setErrorMsg('摄像头权限被拒绝。请在浏览器设置中允许本站使用摄像头。');
+      } else if (msg.includes('NotFound') || msg.includes('device')) {
+        setErrorMsg('未检测到摄像头设备。请确认手机有后置摄像头。');
+      } else if (msg.includes('NotReadable') || msg.includes('in use')) {
+        setErrorMsg('摄像头被其他应用占用，请关闭其他使用摄像头的应用后重试。');
+      } else {
+        setErrorMsg(`初始化失败: ${msg}`);
+      }
+      setError(true);
     }
   };
 
   const stopScan = async () => {
     if (scannerRef.current) {
       try {
-        await scannerRef.current.stop();
+        await scannerRef.current.clear();
       } catch {}
     }
     setScanning(false);
@@ -71,33 +97,39 @@ export default function ScannerPage() {
     <div className="page-container">
       <div className="page-header">
         <Space>
-          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/')}>返回</Button>
-          <h2><ScanOutlined /> 扫码识别</h2>
+          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/')}>
+            返回
+          </Button>
+          <h2>
+            <ScanOutlined /> 扫码识别
+          </h2>
         </Space>
       </div>
 
       <Card style={{ maxWidth: 480, margin: '0 auto' }}>
-        {cameraError ? (
+        {error ? (
           <Result
-            status="warning"
-            title="无法访问摄像头"
-            subTitle="请检查浏览器是否已授权摄像头权限，或使用 HTTPS 访问"
+            status="error"
+            title="扫码启动失败"
+            subTitle={errorMsg || '未知错误'}
             extra={
-              <Button type="primary" onClick={startScan}>重新授权</Button>
+              <Button type="primary" size="large" onClick={startScan}>
+                重试
+              </Button>
             }
           />
         ) : (
           <>
-            {/* 扫描区域 */}
             <div
               id="qr-reader"
+              ref={mountRef}
               style={{
                 width: '100%',
                 maxWidth: 400,
                 margin: '0 auto',
                 borderRadius: 8,
                 overflow: 'hidden',
-                minHeight: scanning ? 320 : 120,
+                minHeight: scanning ? 'auto' : 120,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -106,9 +138,8 @@ export default function ScannerPage() {
             >
               {!scanning && (
                 <div style={{ textAlign: 'center', color: '#999', padding: 24 }}>
-                  <CameraOutlined style={{ fontSize: 48, marginBottom: 12 }} />
-                  <br />
-                  <Text type="secondary">{libLoading ? '加载摄像头...' : '点击下方按钮开始扫描'}</Text>
+                  <ScanOutlined style={{ fontSize: 48, marginBottom: 12, display: 'block' }} />
+                  <Text type="secondary">点击下方按钮开始扫描</Text>
                 </div>
               )}
             </div>
@@ -117,14 +148,7 @@ export default function ScannerPage() {
 
             <div style={{ textAlign: 'center' }}>
               {!scanning ? (
-                <Button
-                  type="primary"
-                  size="large"
-                  icon={<ScanOutlined />}
-                  onClick={startScan}
-                  loading={libLoading}
-                  block
-                >
+                <Button type="primary" size="large" icon={<ScanOutlined />} onClick={startScan} block>
                   打开扫描器
                 </Button>
               ) : (
@@ -136,17 +160,11 @@ export default function ScannerPage() {
           </>
         )}
 
-        {lastResult && (
-          <div style={{ marginTop: 16, padding: 12, background: '#f6ffed', borderRadius: 6 }}>
-            <Text type="secondary" style={{ fontSize: 12 }}>上次识别结果：</Text>
-            <br />
-            <Text code style={{ wordBreak: 'break-all' }}>{lastResult}</Text>
-          </div>
-        )}
-
         <Divider />
         <Text type="secondary" style={{ fontSize: 12, display: 'block', textAlign: 'center' }}>
-          将二维码对准框内即可自动识别，无需拍照
+          将二维码对准框内即可自动识别
+          <br />
+          <Text type="danger" style={{ fontSize: 11 }}>⚠ 请使用 HTTPS 或 localhost 访问，否则摄像头不可用</Text>
         </Text>
       </Card>
     </div>
