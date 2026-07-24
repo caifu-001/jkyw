@@ -1,4 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { Spin } from 'antd';
 import { useAuthStore } from '@/store/auth';
 import MainLayout from '@/components/MainLayout';
 import LoginPage from '@/pages/Login';
@@ -10,8 +12,11 @@ import WorkOrderList from '@/pages/WorkOrderList';
 import WorkOrderDetail from '@/pages/WorkOrderDetail';
 import UserList from '@/pages/UserList';
 import DepartmentPage from '@/pages/DepartmentPage';
-import ScannerPage from '@/pages/ScannerPage';
 import GisMap from '@/pages/GisMap';
+
+const LazyScanner = lazy(() => import('@/pages/ScannerPage'));
+
+function Loading() { return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />; }
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore(s => s.token);
@@ -25,7 +30,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={token ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/scan" element={<CameraScan />} />
-      <Route path="/scanner" element={<PrivateRoute><ScannerPage /></PrivateRoute>} />
+      <Route path="/scanner" element={<PrivateRoute><Suspense fallback={<Loading />}><LazyScanner /></Suspense></PrivateRoute>} />
       <Route path="/" element={<PrivateRoute><MainLayout /></PrivateRoute>}>
         <Route index element={<Dashboard />} />
         <Route path="cameras" element={<CameraList />} />

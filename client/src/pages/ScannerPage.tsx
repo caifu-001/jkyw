@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Card, Button, Result, Space, Typography, Divider, message } from 'antd';
 import { ScanOutlined, CameraOutlined, ArrowLeftOutlined } from '@ant-design/icons';
-import { Html5Qrcode } from 'html5-qrcode';
 import { useNavigate } from 'react-router-dom';
 
 const { Text } = Typography;
@@ -11,37 +10,37 @@ export default function ScannerPage() {
   const [scanning, setScanning] = useState(false);
   const [lastResult, setLastResult] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState(false);
-  const scannerRef = useRef<Html5Qrcode | null>(null);
-  const mountRef = useRef<HTMLDivElement>(null);
+  const [libLoading, setLibLoading] = useState(false);
+  const scannerRef = useRef<any>(null);
 
-  useEffect(() => {
+  // 动态加载 html5-qrcode（避免静态 import 触发浏览器 API 导致白屏）
+  const loadScanner = async () => {
+    if (scannerRef.current) return scannerRef.current;
+    const { Html5Qrcode } = await import('html5-qrcode');
     scannerRef.current = new Html5Qrcode('qr-reader');
-    return () => {
-      if (scannerRef.current) {
-        scannerRef.current.stop().catch(() => {});
-      }
-    };
-  }, []);
+    return scannerRef.current;
+  };
 
   const startScan = async () => {
-    if (!scannerRef.current) return;
     setCameraError(false);
     setLastResult(null);
-    setScanning(true);
+    setLibLoading(true);
 
     try {
-      await scannerRef.current.start(
-        { facingMode: 'environment' }, // 后置摄像头
+      const scanner = await loadScanner();
+      setLibLoading(false);
+      setScanning(true);
+
+      await scanner.start(
+        { facingMode: 'environment' },
         {
           fps: 10,
           qrbox: { width: 250, height: 250 },
           aspectRatio: 1,
         },
         (decodedText: string) => {
-          // 扫描成功
           setLastResult(decodedText);
           stopScan();
-          // 解析二维码内容：期望格式形如 http://xxx/scan?code=CAM-001
           const urlMatch = decodedText.match(/\/scan\?code=([\w-]+)/i);
           if (urlMatch) {
             message.success(`识别到摄像头: ${urlMatch[1]}`, 2);
@@ -50,11 +49,10 @@ export default function ScannerPage() {
             message.warning('非有效摄像头二维码，请重试', 2);
           }
         },
-        () => {
-          // 扫描持续失败，不处理
-        }
+        () => {} // 扫描帧失败不处理
       );
     } catch (err) {
+      setLibLoading(false);
       setCameraError(true);
       setScanning(false);
     }
@@ -85,9 +83,7 @@ export default function ScannerPage() {
             title="无法访问摄像头"
             subTitle="请检查浏览器是否已授权摄像头权限，或使用 HTTPS 访问"
             extra={
-              <Button type="primary" onClick={startScan}>
-                重新授权
-              </Button>
+              <Button type="primary" onClick={startScan}>重新授权</Button>
             }
           />
         ) : (
@@ -95,7 +91,6 @@ export default function ScannerPage() {
             {/* 扫描区域 */}
             <div
               id="qr-reader"
-              ref={mountRef}
               style={{
                 width: '100%',
                 maxWidth: 400,
@@ -113,7 +108,7 @@ export default function ScannerPage() {
                 <div style={{ textAlign: 'center', color: '#999', padding: 24 }}>
                   <CameraOutlined style={{ fontSize: 48, marginBottom: 12 }} />
                   <br />
-                  <Text type="secondary">点击下方按钮开始扫描</Text>
+                  <Text type="secondary">{libLoading ? '加载摄像头...' : '点击下方按钮开始扫描'}</Text>
                 </div>
               )}
             </div>
@@ -127,17 +122,13 @@ export default function ScannerPage() {
                   size="large"
                   icon={<ScanOutlined />}
                   onClick={startScan}
+                  loading={libLoading}
                   block
                 >
                   打开扫描器
                 </Button>
               ) : (
-                <Button
-                  size="large"
-                  danger
-                  onClick={stopScan}
-                  block
-                >
+                <Button size="large" danger onClick={stopScan} block>
                   停止扫描
                 </Button>
               )}
