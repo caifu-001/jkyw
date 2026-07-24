@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card, Button, Result, Space, Typography, Divider, message } from 'antd';
-import { ScanOutlined, ArrowLeftOutlined } from '@ant-design/icons';
+import { ScanOutlined, ArrowLeftOutlined, CameraOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 
 const { Text } = Typography;
@@ -11,7 +11,6 @@ export default function ScannerPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [scanning, setScanning] = useState(false);
   const scannerRef = useRef<any>(null);
-  const mountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     return () => {
@@ -28,9 +27,12 @@ export default function ScannerPage() {
     try {
       const { Html5QrcodeScanner } = await import('html5-qrcode');
 
+      // 清除上一次的 scanner
       if (scannerRef.current) {
         await scannerRef.current.clear();
       }
+
+      setScanning(true);
 
       const scanner = new Html5QrcodeScanner(
         'qr-reader',
@@ -38,17 +40,14 @@ export default function ScannerPage() {
           fps: 10,
           qrbox: { width: 250, height: 250 },
           rememberLastUsedCamera: false,
-          supportedScanTypes: [],
         },
         /* verbose= */ false
       );
 
       scannerRef.current = scanner;
-      setScanning(true);
 
       scanner.render(
         (decodedText: string) => {
-          // 扫描成功回调
           const urlMatch = decodedText.match(/\/scan\?code=([\w-]+)/i);
           if (urlMatch) {
             message.success(`识别到摄像头: ${urlMatch[1]}`);
@@ -60,16 +59,13 @@ export default function ScannerPage() {
           }
         },
         (errMsg: string) => {
-          // 扫描错误回调 - 静默处理（正常扫码过程中的帧解析失败）
-          if (errMsg?.includes('NotFound')) return; // 没扫到码，正常
+          if (errMsg?.includes('NotFound')) return;
           console.warn('[QR Scan]', errMsg);
         }
       );
     } catch (err: any) {
       console.error('[QR Scan Error]', err);
       setScanning(false);
-
-      // 分类错误信息
       const msg = err?.message || err?.toString() || '';
       if (msg.includes('NotAllowed') || msg.includes('Permission')) {
         setErrorMsg('摄像头权限被拒绝。请在浏览器设置中允许本站使用摄像头。');
@@ -97,12 +93,8 @@ export default function ScannerPage() {
     <div className="page-container">
       <div className="page-header">
         <Space>
-          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/')}>
-            返回
-          </Button>
-          <h2>
-            <ScanOutlined /> 扫码识别
-          </h2>
+          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/')}>返回</Button>
+          <h2><ScanOutlined /> 扫码识别</h2>
         </Space>
       </div>
 
@@ -112,37 +104,34 @@ export default function ScannerPage() {
             status="error"
             title="扫码启动失败"
             subTitle={errorMsg || '未知错误'}
-            extra={
-              <Button type="primary" size="large" onClick={startScan}>
-                重试
-              </Button>
-            }
+            extra={<Button type="primary" size="large" onClick={startScan}>重试</Button>}
           />
         ) : (
           <>
+            {/* placeholder 放在扫描区域外面，不和 Html5QrcodeScanner 的 DOM 冲突 */}
+            {!scanning && (
+              <div style={{
+                textAlign: 'center', color: '#999', padding: '32px 24px',
+                background: '#f5f5f5', borderRadius: 8, marginBottom: 16,
+              }}>
+                <CameraOutlined style={{ fontSize: 48, marginBottom: 12, display: 'block' }} />
+                <Text type="secondary">点击下方按钮开始扫描</Text>
+              </div>
+            )}
+
+            {/* Html5QrcodeScanner 独占这个 div —— React 不往里放任何子元素 */}
             <div
               id="qr-reader"
-              ref={mountRef}
+              key={scanning ? 'scanning' : 'idle'} /* key 变化时 React 重建 DOM 节点 */
               style={{
                 width: '100%',
                 maxWidth: 400,
-                margin: '0 auto',
+                margin: scanning ? '0 auto' : 0,
                 borderRadius: 8,
                 overflow: 'hidden',
-                minHeight: scanning ? 'auto' : 120,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: '#f5f5f5',
+                display: scanning ? 'block' : 'none',
               }}
-            >
-              {!scanning && (
-                <div style={{ textAlign: 'center', color: '#999', padding: 24 }}>
-                  <ScanOutlined style={{ fontSize: 48, marginBottom: 12, display: 'block' }} />
-                  <Text type="secondary">点击下方按钮开始扫描</Text>
-                </div>
-              )}
-            </div>
+            />
 
             <Divider />
 
